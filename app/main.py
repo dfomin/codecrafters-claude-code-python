@@ -6,30 +6,51 @@ import json
 from typing import Any
 
 from openai import OpenAI
-from openai.types.chat import ChatCompletion, ChatCompletionMessage, ChatCompletionMessageParam, ChatCompletionToolUnionParam
-from pydantic import JsonValue
 
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 
 
-TOOLS: ChatCompletionToolUnionParam = {
-            "type": "function",
-            "function": {
-                "name": "Read",
-                "description": "Read and return the contents of a file",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "file_path": {
-                            "type": "string",
-                            "description": "The path to the file to read"
-                        }
+TOOLS: list[Any] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "Read",
+            "description": "Read and return the contents of a file",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "description": "The path to the file to read"
+                    }
+                },
+                "required": ["file_path"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "Write",
+            "description": "Write content to a file",
+            "parameters": {
+                "type": "object",
+                "required": ["file_path", "content"],
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "description": "The path of the file to write to"
                     },
-                    "required": ["file_path"]
+                    "content": {
+                        "type": "string",
+                        "description": "The content to write to the file"
+                    }
                 }
             }
         }
+    }
+]
 
 
 def main():
@@ -48,13 +69,13 @@ def main():
         chat = client.chat.completions.create(
                 model="anthropic/claude-haiku-4.5",
                 messages=messages,
-                tools=[TOOLS]
+                tools=TOOLS
             )
 
         if not chat.choices or len(chat.choices) == 0:
             raise RuntimeError("no choices in response")
 
-        message: ChatCompletionMessage = chat.choices[0].message
+        message: Any = chat.choices[0].message
         messages.append(message)
         if not message.tool_calls:
             print(chat.choices[0].message.content)
@@ -67,12 +88,26 @@ def main():
                     args = json.loads(args)
                     file_path = args["file_path"]
                     text = Path(file_path).read_text()
-                    new_message: ChatCompletionMessageParam = {
+                    new_message: Any = {
                         "role": "tool",
                         "tool_call_id": tool_call_id,
                         "content": text
                     }
                     messages.append(new_message)
+                elif tool_call.function.name == "Write":
+                    args = tool_call.function.arguments
+                    args = json.loads(args)
+                    file_path = args["file_path"]
+                    content = args["content"]
+                    text = Path(file_path).write_text(content)
+                    new_message: Any = {
+                        "role": "tool",
+                        "tool_call_id": tool_call_id,
+                        "content": "Created the file"
+                    }
+                    messages.append(new_message)
+                else:
+                    raise RuntimeError("unsupported tool")
 
 
 if __name__ == "__main__":
