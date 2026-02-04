@@ -1,8 +1,11 @@
 import argparse
 import os
+from pathlib import Path
 import sys
+import json
 
 from openai import OpenAI
+from pydantic import JsonValue
 
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
@@ -48,7 +51,17 @@ def main():
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
 
-    print(chat.choices[0].message.content)
+    message = chat.choices[0].message
+    if message.tool_calls:
+        tool_call = message.tool_calls[0]
+        if tool_call.function.name == "Read":
+            args = tool_call.function.arguments
+            args = json.loads(args)
+            file_path = args["file_path"]
+            text = Path(file_path).read_text()
+            print(text)
+    else:
+        print(chat.choices[0].message.content)
 
 
 if __name__ == "__main__":
