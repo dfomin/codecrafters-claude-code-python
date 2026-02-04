@@ -1,9 +1,9 @@
 import argparse
 import os
 from pathlib import Path
-import sys
 import json
 from typing import Any
+import subprocess
 
 from openai import OpenAI
 
@@ -45,6 +45,23 @@ TOOLS: list[Any] = [
                     "content": {
                         "type": "string",
                         "description": "The content to write to the file"
+                    }
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "Bash",
+            "description": "Execute a shell command",
+            "parameters": {
+                "type": "object",
+                "required": ["command"],
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "description": "The command to execute"
                     }
                 }
             }
@@ -104,6 +121,17 @@ def main():
                         "role": "tool",
                         "tool_call_id": tool_call_id,
                         "content": "Created the file"
+                    }
+                    messages.append(new_message)
+                elif tool_call.function.name == "Bash":
+                    args = tool_call.function.arguments
+                    args = json.loads(args)
+                    command = args["command"].split()
+                    result = subprocess.run(command, capture_output=True, text=True)
+                    new_message: Any = {
+                        "role": "tool",
+                        "tool_call_id": tool_call_id,
+                        "content": f"{result.stdout} {result.stderr}"
                     }
                     messages.append(new_message)
                 else:
